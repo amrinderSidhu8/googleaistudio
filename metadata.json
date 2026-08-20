@@ -1,0 +1,7 @@
+{
+  "name": "Customer Support Ticketing",
+  "description": "A simple two-screen customer support ticketing web app with ticket submission, status filtering, reply threads, and Supabase persistence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+

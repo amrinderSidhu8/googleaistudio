@@ -222,6 +222,7 @@ export default function App() {
           <SubmitTicketScreen
             onSubmitTicketWithTriage={handleTriageAndSubmitTicket}
             onViewAllTickets={() => setActiveScreen('resolve')}
+            onOpenConfigModal={() => setIsConfigModalOpen(true)}
           />
         ) : !authUser ? (
           <LoginForm

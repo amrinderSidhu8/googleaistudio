@@ -176,7 +176,7 @@ export async function fetchServerConfig(): Promise<SupabaseConfig> {
             url: data.supabaseUrl.trim(),
             anonKey: data.supabaseAnonKey.trim(),
           };
-          // If Supabase wasn't initialized yet, re-init with server credentials
+          // Re-init with server credentials
           initSupabase();
         }
       }
@@ -192,6 +192,15 @@ export async function fetchServerConfig(): Promise<SupabaseConfig> {
 // Auto-trigger config fetch on module load
 if (typeof window !== 'undefined') {
   fetchServerConfig().catch(() => {});
+}
+
+export async function ensureSupabaseInitialized(): Promise<SupabaseClient | null> {
+  if (serverConfigPromise) {
+    await serverConfigPromise;
+  } else {
+    await fetchServerConfig();
+  }
+  return initSupabase();
 }
 
 export function getStoredSupabaseConfig(): SupabaseConfig {
@@ -507,12 +516,13 @@ export async function testSupabaseConnection(overrideConfig?: SupabaseConfig): P
   };
   error?: string;
 }> {
+  await ensureSupabaseInitialized();
   const config = overrideConfig || getStoredSupabaseConfig();
   if (!config.url || !config.anonKey) {
     return {
       success: false,
       message: 'Supabase URL or Anon key is missing.',
-      error: 'Please enter your Supabase Project URL and Public Anon key.',
+      error: 'Please enter your Supabase Project URL and Public Anon key in settings or secrets.',
     };
   }
 
@@ -530,7 +540,7 @@ export async function testSupabaseConnection(overrideConfig?: SupabaseConfig): P
         return {
           success: false,
           message: 'Connected to Supabase, but "tickets" table is missing.',
-          error: 'The "tickets" table does not exist in your Supabase database. Please copy and run the SQL migration script below in your Supabase SQL Editor.',
+          error: 'The "tickets" table does not exist in your Supabase database. Please copy the SQL migration script below and run it in your Supabase Project Dashboard > SQL Editor > New query.',
           details: { canConnect: true, hasTicketsTable: false, canInsertTickets: false, hasRepliesTable: false },
         };
       }
@@ -610,6 +620,7 @@ export async function testSupabaseConnection(overrideConfig?: SupabaseConfig): P
 // -------------------------------------------------------------
 
 export async function getTickets(): Promise<{ data: Ticket[]; error: string | null; isUsingSupabase: boolean }> {
+  await ensureSupabaseInitialized();
   const client = initSupabase();
   if (client) {
     try {
@@ -651,6 +662,7 @@ export async function createTicket(
     affected_service?: string;
   }
 ): Promise<{ ticket: Ticket | null; error: string | null; isStoredInSupabase?: boolean; supabaseError?: string | null }> {
+  await ensureSupabaseInitialized();
   const newTicketId = generateUUID();
   const newTicket: Ticket = {
     id: newTicketId,
@@ -833,6 +845,7 @@ export async function applyAITriageToTicket(
   ticketId: string,
   triageResult: AITriageResult
 ): Promise<{ ticket: Ticket | null; aiReply: Reply | null; isStoredInSupabase?: boolean }> {
+  await ensureSupabaseInitialized();
   const { corrected_priority, ai_category, ai_reply } = triageResult;
   const newStatus: TicketStatus = ai_category === 'other' ? 'open' : 'resolved';
 
@@ -915,6 +928,7 @@ export async function updateTicketStatus(
   ticketId: string,
   status: TicketStatus
 ): Promise<{ success: boolean; error: string | null; isStoredInSupabase?: boolean }> {
+  await ensureSupabaseInitialized();
   const client = initSupabase();
   if (client) {
     try {
@@ -953,6 +967,7 @@ export async function updateTicketStatus(
 export async function getRepliesForTicket(
   ticketId: string
 ): Promise<{ data: Reply[]; error: string | null }> {
+  await ensureSupabaseInitialized();
   const client = initSupabase();
   if (client) {
     try {
@@ -985,6 +1000,7 @@ export async function createReply(
   body: string,
   author: ReplyAuthor | string = 'agent'
 ): Promise<{ reply: Reply | null; error: string | null; isStoredInSupabase?: boolean }> {
+  await ensureSupabaseInitialized();
   const newReplyId = generateUUID();
   const newReply: Reply = {
     id: newReplyId,
@@ -1088,6 +1104,10 @@ ALTER TABLE public.tickets ADD COLUMN IF NOT EXISTS affected_service TEXT;
 ALTER TABLE public.tickets ADD COLUMN IF NOT EXISTS ai_category TEXT;
 ALTER TABLE public.replies ADD COLUMN IF NOT EXISTS author TEXT DEFAULT 'agent';
 
+-- 3.5 Drop any overly restrictive check constraints that conflict with the app
+ALTER TABLE public.tickets DROP CONSTRAINT IF EXISTS tickets_status_check;
+ALTER TABLE public.tickets DROP CONSTRAINT IF EXISTS tickets_priority_check;
+
 -- 4. Enable Row Level Security (RLS)
 ALTER TABLE public.tickets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.replies ENABLE ROW LEVEL SECURITY;
@@ -1095,6 +1115,9 @@ ALTER TABLE public.replies ENABLE ROW LEVEL SECURITY;
 -- 5. Drop existing conflicting policies if any
 DROP POLICY IF EXISTS "Public full access to tickets" ON public.tickets;
 DROP POLICY IF EXISTS "Allow anon and auth read/write tickets" ON public.tickets;
+DROP POLICY IF EXISTS "Allow anon and auth select tickets" ON public.tickets;
+DROP POLICY IF EXISTS "Allow anon and auth insert tickets" ON public.tickets;
+DROP POLICY IF EXISTS "Allow anon and auth update tickets" ON public.tickets;
 DROP POLICY IF EXISTS "Public full access to replies" ON public.replies;
 DROP POLICY IF EXISTS "Allow anon and auth read/write replies" ON public.replies;
 
@@ -1112,5 +1135,11 @@ CREATE POLICY "Allow anon and auth read/write replies"
   TO anon, authenticated 
   USING (true) 
   WITH CHECK (true);
+
+-- 7. Grant schema and table permissions to anon and authenticated roles
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT ALL ON TABLE public.tickets TO anon, authenticated;
+GRANT ALL ON TABLE public.replies TO anon, authenticated;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
 `;
 

@@ -49,6 +49,7 @@ interface SubmitTicketScreenProps {
     supabaseError?: string | null;
   } | null>;
   onViewAllTickets: () => void;
+  onOpenConfigModal?: () => void;
 }
 
 const TEMPLATES = [
@@ -85,6 +86,7 @@ const TEMPLATES = [
 export const SubmitTicketScreen: React.FC<SubmitTicketScreenProps> = ({
   onSubmitTicketWithTriage,
   onViewAllTickets,
+  onOpenConfigModal,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<ITSMCategory>('Technical Issues');
   const [subject, setSubject] = useState('');
@@ -232,6 +234,33 @@ export const SubmitTicketScreen: React.FC<SubmitTicketScreenProps> = ({
                     : 'Ticket saved and routed to the resolver queue for investigation.'}
                 </p>
               </div>
+
+              {!submissionResult.isStoredInSupabase && (
+                <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl p-3.5 text-left max-w-xl mx-auto text-xs space-y-2 text-amber-900 dark:text-amber-200">
+                  <div className="flex items-center gap-2 font-bold">
+                    <Database className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                    <span>Supabase Postgres Notice</span>
+                  </div>
+                  <p className="opacity-90">
+                    This ticket was saved to your browser&apos;s local storage. To record tickets in your remote Supabase Postgres database, ensure you have created the <code className="bg-amber-100 dark:bg-amber-900/50 px-1 py-0.5 rounded font-mono">public.tickets</code> table and RLS policies using the SQL migration script.
+                  </p>
+                  {submissionResult.supabaseError && (
+                    <div className="bg-white/80 dark:bg-black/30 p-2 rounded font-mono text-[11px] text-amber-950 dark:text-amber-100 border border-amber-200/60">
+                      Error: {submissionResult.supabaseError}
+                    </div>
+                  )}
+                  {onOpenConfigModal && (
+                    <button
+                      type="button"
+                      onClick={onOpenConfigModal}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shadow-xs transition-colors cursor-pointer mt-1"
+                    >
+                      <Database className="w-3.5 h-3.5" />
+                      <span>Open Supabase Setup &amp; Copy SQL</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* AI Triage & ITSM Breakdown Card */}
